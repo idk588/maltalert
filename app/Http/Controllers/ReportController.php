@@ -74,13 +74,14 @@ class ReportController extends Controller
 
     public function edit(Report $report)
     {
-        abort_unless($report->user_id === auth()->id(), 403);
+    abort_unless($report->user_id === auth()->id(), 403);
 
-        $categories = Category::orderBy('name')->get();
-        $roads = Road::orderBy('name')->get();
+    $categories = Category::orderBy('name')->get();
+    $roads = Road::orderBy('name')->get();
 
-        return view('reports.edit', compact('report','categories','roads'));
+    return view('reports.edit', compact('report','categories','roads'));
     }
+
 
     public function update(Request $request, Report $report)
     {
