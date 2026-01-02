@@ -5,6 +5,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ConfirmationController;
+use App\Http\Controllers\RouteController;
 
 Route::get('/', [MapController::class, 'index'])->name('map');
 
@@ -21,6 +22,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('reports', ReportController::class);
     Route::post('/reports/{report}/confirm', [ConfirmationController::class, 'store'])->name('reports.confirm');
     Route::delete('/reports/{report}/confirm', [ConfirmationController::class, 'destroy'])->name('reports.unconfirm');
+    Route::get('/routes/best', [RouteController::class, 'best'])->name('routes.best');
 });
 
 require __DIR__.'/auth.php';
