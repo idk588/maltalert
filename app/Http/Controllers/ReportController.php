@@ -105,11 +105,9 @@ public function index(Request $request)
     public function store(StoreReportRequest $request)
 {
     $validated = $request->validated();
-
     $validated['user_id'] = auth()->id();
-
+    $validated['status'] = 'pending';
     $report = Report::create($validated);
-
     return redirect()->route('reports.show', $report)->with('success', 'Report created.');
 }
 

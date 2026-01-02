@@ -8,17 +8,22 @@ use App\Models\Confirmation;
 class ConfirmationController extends Controller
 {
     public function store(Report $report)
-    {
-        Confirmation::firstOrCreate([
-            'report_id' => $report->id,
-            'user_id' => auth()->id(),
-        ]);
+{
+    abort_unless($report->status === 'active', 403);
 
-        return back()->with('success', 'Confirmed report.');
-    }
+    Confirmation::firstOrCreate([
+        'report_id' => $report->id,
+        'user_id' => auth()->id(),
+    ]);
+
+    return back()->with('success', 'Confirmed report.');
+}
+
 
     public function destroy(Report $report)
     {
+        abort_unless($report->status === 'active', 403);
+
         Confirmation::where('report_id', $report->id)
             ->where('user_id', auth()->id())
             ->delete();

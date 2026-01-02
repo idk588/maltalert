@@ -6,12 +6,21 @@ use App\Http\Controllers\MapController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ConfirmationController;
 use App\Http\Controllers\RouteController;
+use App\Http\Controllers\Admin\ReportModerationController;
+
 
 Route::get('/', [MapController::class, 'index'])->name('map');
 
 Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::middleware(['auth','admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/reports/pending', [ReportModerationController::class, 'pending'])->name('reports.pending');
+    Route::post('/reports/{report}/approve', [ReportModerationController::class, 'approve'])->name('reports.approve');
+    Route::post('/reports/{report}/resolve', [ReportModerationController::class, 'resolve'])->name('reports.resolve');
+});
+
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
