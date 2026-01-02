@@ -30,14 +30,48 @@ class ReportController extends Controller
         return response()->json($reports);
     }
 
-    public function index()
-    {
-        $reports = Report::with(['category', 'road'])
-            ->latest()
-            ->paginate(10);
+public function index(Request $request)
+{
+    $query = Report::query()
+        ->with(['category','road'])
+        ->withCount('confirmations');
 
-        return view('reports.index', compact('reports'));
+    // Filtering
+    if ($request->filled('status')) {
+        $query->where('status', $request->status);
     }
+    if ($request->filled('category_id')) {
+        $query->where('category_id', $request->category_id);
+    }
+    if ($request->filled('road_id')) {
+        $query->where('road_id', $request->road_id);
+    }
+    if ($request->filled('severity')) {
+        $query->where('severity', $request->severity);
+    }
+
+    // Sorting
+    $sort = $request->get('sort', 'newest');
+    if ($sort === 'oldest') {
+        $query->orderBy('created_at', 'asc');
+    } elseif ($sort === 'severity') {
+        $query->orderByRaw("FIELD(severity,'high','medium','low')");
+        $query->orderBy('created_at', 'desc');
+    } elseif ($sort === 'confirmed') {
+        $query->orderBy('confirmations_count', 'desc');
+        $query->orderBy('created_at', 'desc');
+    } else {
+        $query->latest();
+    }
+
+    $reports = $query->paginate(10);
+
+    $categories = Category::orderBy('name')->get();
+    $roads = Road::orderBy('name')->get();
+
+    return view('reports.index', compact('reports','categories','roads'));
+}
+
 
     public function create()
     {
