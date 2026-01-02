@@ -48,12 +48,20 @@
                                 <span class="fw-semibold">Lng:</span> {{ $report->lng }}
                             </div>
 
+                            {{-- External API validated info --}}
+                            @if($report->api_road_name || $report->api_locality)
+                                <div class="mt-2 small text-muted">
+                                    <div><strong>API Road:</strong> {{ $report->api_road_name ?? '-' }}</div>
+                                    <div><strong>API Locality:</strong> {{ $report->api_locality ?? '-' }}</div>
+                                </div>
+                            @endif
+
                             @php
                                 $confirmCount = $report->confirmations()->count();
                                 $confirmed = $report->confirmations()->where('user_id', auth()->id())->exists();
                             @endphp
 
-                            <div class="d-flex align-items-center gap-2 mt-2">
+                            <div class="d-flex align-items-center gap-2 mt-3">
                                 <span class="badge bg-dark">Confirmed: {{ $confirmCount }}</span>
 
                                 @if(!$confirmed)
@@ -113,4 +121,3 @@
         });
     </script>
 </x-app-layout>
-

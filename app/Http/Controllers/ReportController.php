@@ -6,6 +6,9 @@ use App\Models\Report;
 use App\Models\Category;
 use App\Models\Road;
 use Illuminate\Http\Request;
+use App\Http\Requests\StoreReportRequest;
+use App\Http\Requests\UpdateReportRequest;
+
 
 class ReportController extends Controller
 {
@@ -81,24 +84,7 @@ public function index(Request $request)
         return view('reports.create', compact('categories', 'roads'));
     }
 
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'title' => ['required','string','max:120'],
-            'description' => ['nullable','string','max:1000'],
-            'category_id' => ['required','exists:categories,id'],
-            'road_id' => ['nullable','exists:roads,id'],
-            'severity' => ['required','in:low,medium,high'],
-            'lat' => ['required','numeric','between:35.7,36.2'],
-            'lng' => ['required','numeric','between:14.1,14.7'],
-        ]);
 
-        $validated['user_id'] = auth()->id();
-
-        $report = Report::create($validated);
-
-        return redirect()->route('reports.show', $report)->with('success', 'Report created.');
-    }
 
     public function show(Report $report)
     {
@@ -116,26 +102,29 @@ public function index(Request $request)
     return view('reports.edit', compact('report','categories','roads'));
     }
 
+    public function store(StoreReportRequest $request)
+{
+    $validated = $request->validated();
 
-    public function update(Request $request, Report $report)
+    $validated['user_id'] = auth()->id();
+
+    $report = Report::create($validated);
+
+    return redirect()->route('reports.show', $report)->with('success', 'Report created.');
+}
+
+    public function update(UpdateReportRequest $request, Report $report)
     {
         abort_unless($report->user_id === auth()->id(), 403);
 
-        $validated = $request->validate([
-            'title' => ['required','string','max:120'],
-            'description' => ['nullable','string','max:1000'],
-            'category_id' => ['required','exists:categories,id'],
-            'road_id' => ['nullable','exists:roads,id'],
-            'severity' => ['required','in:low,medium,high'],
-            'status' => ['required','in:active,resolved'],
-            'lat' => ['required','numeric','between:35.7,36.2'],
-            'lng' => ['required','numeric','between:14.1,14.7'],
-        ]);
+        $validated = $request->validated();
 
         $report->update($validated);
 
         return redirect()->route('reports.show', $report)->with('success', 'Report updated.');
     }
+
+
 
     public function destroy(Report $report)
     {
