@@ -66,7 +66,10 @@
                             <hr class="my-3">
 
                             <div class="d-flex justify-content-between align-items-center">
-                                <h5 class="mb-0">Live Reports</h5>
+                                <div class="d-flex align-items-center gap-2">
+                                    <h5 class="mb-0">Live Reports</h5>
+                                    <span id="nearbyBadge" class="badge bg-dark">All: 0</span>
+                                </div>
                                 <button id="refreshLiveBtn" class="btn btn-outline-secondary btn-sm">Refresh</button>
                             </div>
 
@@ -84,6 +87,26 @@
 
                             <div class="mt-2">
                                 <input id="liveSearch" class="form-control" placeholder="Search title/category/locality...">
+                            </div>
+
+                            <div class="mt-2">
+                                <label class="form-label mb-1">Severity Filter</label>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="sevHigh" checked>
+                                        <label class="form-check-label" for="sevHigh">High</label>
+                                    </div>
+
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="sevMedium" checked>
+                                        <label class="form-check-label" for="sevMedium">Medium</label>
+                                    </div>
+
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="sevLow" checked>
+                                        <label class="form-check-label" for="sevLow">Low</label>
+                                    </div>
+                                </div>
                             </div>
 
                             <div id="liveList" class="mt-2" style="max-height: 280px; overflow:auto;"></div>
@@ -328,6 +351,11 @@
             const radiusLabelEl = document.getElementById('radiusLabel');
             const liveSearchEl = document.getElementById('liveSearch');
 
+            const nearbyBadgeEl = document.getElementById('nearbyBadge');
+            const sevHighEl = document.getElementById('sevHigh');
+            const sevMediumEl = document.getElementById('sevMedium');
+            const sevLowEl = document.getElementById('sevLow');
+
             function haversineKm(lat1, lon1, lat2, lon2) {
                 const R = 6371;
                 const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -347,6 +375,16 @@
                     .replaceAll('>','&gt;')
                     .replaceAll('"','&quot;')
                     .replaceAll("'","&#039;");
+            }
+
+            function severityAllowed(sev) {
+                const allowHigh = sevHighEl?.checked ?? true;
+                const allowMed  = sevMediumEl?.checked ?? true;
+                const allowLow  = sevLowEl?.checked ?? true;
+
+                if (sev === 'high') return allowHigh;
+                if (sev === 'medium') return allowMed;
+                return allowLow;
             }
 
             async function fetchLiveReports() {
@@ -377,8 +415,18 @@
                     });
                 }
 
+                filtered = filtered.filter(r => severityAllowed(r.severity));
+
+                if (nearbyBadgeEl) {
+                    if (myPos) {
+                        nearbyBadgeEl.textContent = `Nearby: ${filtered.length}`;
+                    } else {
+                        nearbyBadgeEl.textContent = `All: ${filtered.length}`;
+                    }
+                }
+
                 if (filtered.length === 0) {
-                    liveListEl.innerHTML = `<div class="text-muted small p-2">No reports found (try increasing radius or clearing search).</div>`;
+                    liveListEl.innerHTML = `<div class="text-muted small p-2">No reports found (try increasing radius, changing severity filters or clearing search).</div>`;
                     return;
                 }
 
@@ -475,6 +523,11 @@
                     refreshLive().catch(console.error);
                 });
             }
+
+            [sevHighEl, sevMediumEl, sevLowEl].forEach(el => {
+                if (!el) return;
+                el.addEventListener('change', () => refreshLive().catch(console.error));
+            });
 
             if (refreshLiveBtn) {
                 refreshLiveBtn.addEventListener('click', () => {
