@@ -1,11 +1,24 @@
 <x-app-layout>
+    <style>
+        .map-shell { height: 72vh; min-height: 520px; }
+        @media (max-width: 992px) {
+            .map-shell { height: 60vh; min-height: 420px; }
+        }
+        .sidebar-card { position: sticky; top: 1rem; }
+        .soft-muted { color: #6c757d; }
+        .mini { font-size: .875rem; }
+        .panel-divider { border-top: 1px solid rgba(0,0,0,.08); margin: 1rem 0; }
+    </style>
+
     <div class="container py-4">
-        <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
-                <h2 class="mb-0">MaltAlert Map</h2>
-                <small class="text-muted">
-                    @auth Logged in: live traffic + best route + risk overlay @else Guest mode: navigation only @endauth
-                </small>
+                <h2 class="mb-0">MaltAlert</h2>
+                <div class="soft-muted mini">
+                    @auth Live reports, risk overlay, and best-route suggestions.
+                    @else Guest mode: navigation only (login for live data).
+                    @endauth
+                </div>
             </div>
 
             <div class="d-flex gap-2">
@@ -20,138 +33,236 @@
         </div>
 
         <div class="row g-3">
-            <div class="col-lg-4">
-                <div class="card shadow-sm">
+            {{-- Sidebar --}}
+            <div class="col-lg-4 col-xl-3">
+                <div class="card shadow-sm sidebar-card">
                     <div class="card-body">
-                        <h5 class="card-title">Navigation</h5>
-                        <p class="text-muted mb-2">
-                            Guests can navigate. Live traffic + best route + risk overlay are for logged-in users.
-                        </p>
-
-                        {{-- Address Search --}}
-                        <div class="mb-2">
-                            <label class="form-label">Destination Address</label>
-                            <input id="destAddress" class="form-control" placeholder="e.g. Valletta, Malta">
-                        </div>
-
-                        <button id="searchAddressBtn" class="btn btn-outline-primary w-100 mb-2">
-                            Search Address
-                        </button>
-
-                        {{-- NEW: Pick destination from map --}}
-                        <button id="pickDestBtn" class="btn btn-outline-success w-100 mb-2">
-                            Pick Destination on Map
-                        </button>
-
-                        {{-- Keep Lat/Lng as fallback + internal coords source --}}
-                        <div class="mb-2">
-                            <label class="form-label">Destination Latitude</label>
-                            <input id="destLat" class="form-control" placeholder="35.8756">
-                        </div>
-
-                        <div class="mb-2">
-                            <label class="form-label">Destination Longitude</label>
-                            <input id="destLng" class="form-control" placeholder="14.5020">
-                        </div>
-
-                        <button id="navBtn" class="btn btn-success w-100">
-                            Open Google Maps Navigation
-                        </button>
-
-                        @auth
-                            <button id="bestRouteBtn" class="btn btn-primary w-100 mt-2">
-                                Best Route (Avoid Reports)
-                            </button>
-
-                            <button id="toggleHeatBtn" class="btn btn-outline-danger w-100 mt-2">
-                                Toggle Risk Overlay
-                            </button>
-
-                            <button id="refreshHeatBtn" class="btn btn-outline-secondary w-100 mt-2">
-                                Refresh Risk Data
-                            </button>
-
-                            <div id="routeInfo" class="alert alert-info mt-3 d-none mb-0"></div>
-
-                            <div class="alert alert-secondary mt-3 mb-0" id="heatLegend">
-                                <strong>Risk Overlay</strong><br>
-                                Hotter areas = more active reports and confirmations.<br>
-                                Tip: confirm real reports to increase accuracy.
-                            </div>
-
-                            <hr class="my-3">
-
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div class="d-flex align-items-center gap-2">
-                                    <h5 class="mb-0">Live Reports</h5>
-                                    <span id="nearbyBadge" class="badge bg-dark">All: 0</span>
-                                </div>
-                                <button id="refreshLiveBtn" class="btn btn-outline-secondary btn-sm">Refresh</button>
-                            </div>
-
-                            <div class="mt-2">
-                                <button id="useMyLocBtn" class="btn btn-outline-primary btn-sm w-100">
-                                    Use My Location (Near Me)
+                        {{-- Tabs --}}
+                        <ul class="nav nav-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" id="tab-nav" data-bs-toggle="tab" data-bs-target="#pane-nav" type="button" role="tab">
+                                    Navigate
                                 </button>
-                            </div>
+                            </li>
 
-                            <div class="mt-2">
-                                <label class="form-label mb-1">Radius: <span id="radiusLabel">3</span> km</label>
-                                <input id="radiusKm" type="range" min="1" max="15" value="3" class="form-range">
-                                <small class="text-muted">Shows reports within this radius, sorted by distance.</small>
-                            </div>
+                            @auth
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="tab-live" data-bs-toggle="tab" data-bs-target="#pane-live" type="button" role="tab">
+                                    Live
+                                </button>
+                            </li>
+                            @endauth
+                        </ul>
 
-                            <div class="mt-2">
-                                <input id="liveSearch" class="form-control" placeholder="Search title/category/locality...">
-                            </div>
-
-                            <div class="mt-2">
-                                <label class="form-label mb-1">Severity Filter</label>
-                                <div class="d-flex gap-2 flex-wrap">
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="sevHigh" checked>
-                                        <label class="form-check-label" for="sevHigh">High</label>
+                        <div class="tab-content pt-3">
+                            {{-- Navigate tab --}}
+                            <div class="tab-pane fade show active" id="pane-nav" role="tabpanel" aria-labelledby="tab-nav">
+                                <div class="mb-2">
+                                    <label class="form-label mb-1">Destination</label>
+                                    <div class="input-group">
+                                        <input id="destAddress" class="form-control" placeholder="Search by address (e.g. Valletta, Malta)">
+                                        <button id="searchAddressBtn" class="btn btn-outline-primary" type="button">Search</button>
                                     </div>
-
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="sevMedium" checked>
-                                        <label class="form-check-label" for="sevMedium">Medium</label>
-                                    </div>
-
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="sevLow" checked>
-                                        <label class="form-check-label" for="sevLow">Low</label>
+                                    <div class="soft-muted mini mt-1">
+                                        Tip: You can also pick a destination by clicking the map.
                                     </div>
                                 </div>
-                            </div>
 
-                            <div class="mt-2">
-                                <label class="form-label mb-1">Trusted Reports</label>
+                                <button id="pickDestBtn" class="btn btn-outline-success w-100 mb-2" type="button">
+                                    Pick Destination on Map
+                                </button>
 
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" id="trustedOnly">
-                                    <label class="form-check-label" for="trustedOnly">
-                                        Show only reports confirmed by at least <span id="minConfLabel">1</span> users
-                                    </label>
+                                {{-- Advanced destination fields (kept for internal coords + fallback) --}}
+                                <button class="btn btn-link px-0 mini" type="button" data-bs-toggle="collapse" data-bs-target="#advancedCoords" aria-expanded="false">
+                                    Advanced (lat/lng)
+                                </button>
+
+                                <div class="collapse" id="advancedCoords">
+                                    <div class="mb-2">
+                                        <label class="form-label mb-1">Destination Latitude</label>
+                                        <input id="destLat" class="form-control" placeholder="35.875600">
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label mb-1">Destination Longitude</label>
+                                        <input id="destLng" class="form-control" placeholder="14.502000">
+                                    </div>
                                 </div>
 
-                                <input id="minConf" type="range" min="1" max="10" value="1" class="form-range mt-1">
-                                <small class="text-muted">Higher = more reliable, but fewer reports shown.</small>
+                                {{-- Ensure lat/lng exist even if user never opened Advanced --}}
+                                <div class="d-none">
+                                    <input id="destLat" value="">
+                                    <input id="destLng" value="">
+                                </div>
+
+                                <button id="navBtn" class="btn btn-success w-100">
+                                    Open Google Maps Navigation
+                                </button>
+
+                                @auth
+                                    <div class="panel-divider"></div>
+
+                                    <div class="accordion" id="navExtrasAcc">
+                                        <div class="accordion-item">
+                                            <h2 class="accordion-header" id="headingRoute">
+                                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRoute" aria-expanded="false">
+                                                    Best Route (avoid active reports)
+                                                </button>
+                                            </h2>
+                                            <div id="collapseRoute" class="accordion-collapse collapse" data-bs-parent="#navExtrasAcc">
+                                                <div class="accordion-body">
+                                                    <button id="bestRouteBtn" class="btn btn-primary w-100" type="button">
+                                                        Calculate Best Route
+                                                    </button>
+                                                    <div id="routeInfo" class="alert alert-info mt-3 d-none mb-0"></div>
+                                                    <div class="soft-muted mini mt-2">
+                                                        Uses your location + destination to suggest a safer route.
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="accordion-item">
+                                            <h2 class="accordion-header" id="headingRisk">
+                                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRisk" aria-expanded="false">
+                                                    Risk Overlay (heat zones)
+                                                </button>
+                                            </h2>
+                                            <div id="collapseRisk" class="accordion-collapse collapse" data-bs-parent="#navExtrasAcc">
+                                                <div class="accordion-body">
+                                                    <button id="toggleHeatBtn" class="btn btn-outline-danger w-100" type="button">
+                                                        Toggle Risk Overlay
+                                                    </button>
+                                                    <button id="refreshHeatBtn" class="btn btn-outline-secondary w-100 mt-2" type="button">
+                                                        Refresh Risk Data
+                                                    </button>
+
+                                                    <div class="alert alert-secondary mt-3 mb-0 mini">
+                                                        Hotter areas = more active reports and confirmations.
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @else
+                                    <div class="alert alert-info mt-3 mb-0 mini">
+                                        Login to view live reports, risk overlay and best-route suggestions.
+                                    </div>
+                                @endauth
                             </div>
 
-                            <div id="liveList" class="mt-2" style="max-height: 280px; overflow:auto;"></div>
-                        @else
-                            <hr>
-                            <div class="alert alert-info mb-0">
-                                Login to view live traffic markers, risk overlay and get the best route.
+                            {{-- Live tab --}}
+                            @auth
+                            <div class="tab-pane fade" id="pane-live" role="tabpanel" aria-labelledby="tab-live">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="fw-semibold">Live Reports</div>
+                                        <span id="nearbyBadge" class="badge bg-dark">All: 0</span>
+                                    </div>
+                                    <button id="refreshLiveBtn" class="btn btn-outline-secondary btn-sm" type="button">Refresh</button>
+                                </div>
+
+                                <div class="d-grid gap-2">
+                                    <button id="useMyLocBtn" class="btn btn-outline-primary btn-sm" type="button">
+                                        Use My Location (Near Me)
+                                    </button>
+                                </div>
+
+                                <div class="mt-2">
+                                    <input id="liveSearch" class="form-control" placeholder="Search title, category, locality...">
+                                </div>
+
+                                <div class="accordion mt-3" id="liveAcc">
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header" id="headingFilters">
+                                            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFilters" aria-expanded="true">
+                                                Filters
+                                            </button>
+                                        </h2>
+                                        <div id="collapseFilters" class="accordion-collapse collapse show" data-bs-parent="#liveAcc">
+                                            <div class="accordion-body">
+                                                <div class="mb-2">
+                                                    <label class="form-label mb-1">Radius: <span id="radiusLabel">3</span> km</label>
+                                                    <input id="radiusKm" type="range" min="1" max="15" value="3" class="form-range">
+                                                    <div class="soft-muted mini">Sorts by distance when your location is enabled.</div>
+                                                </div>
+
+                                                <div class="mb-2">
+                                                    <label class="form-label mb-1">Severity</label>
+                                                    <div class="d-flex gap-3 flex-wrap">
+                                                        <div class="form-check">
+                                                            <input class="form-check-input" type="checkbox" id="sevHigh" checked>
+                                                            <label class="form-check-label" for="sevHigh">High</label>
+                                                        </div>
+                                                        <div class="form-check">
+                                                            <input class="form-check-input" type="checkbox" id="sevMedium" checked>
+                                                            <label class="form-check-label" for="sevMedium">Medium</label>
+                                                        </div>
+                                                        <div class="form-check">
+                                                            <input class="form-check-input" type="checkbox" id="sevLow" checked>
+                                                            <label class="form-check-label" for="sevLow">Low</label>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="mb-1">
+                                                    <label class="form-label mb-1">Trusted Reports</label>
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" id="trustedOnly">
+                                                        <label class="form-check-label" for="trustedOnly">
+                                                            Show only reports confirmed by at least <span id="minConfLabel">1</span> users
+                                                        </label>
+                                                    </div>
+                                                    <input id="minConf" type="range" min="1" max="10" value="1" class="form-range mt-1">
+                                                    <div class="soft-muted mini">Higher = more reliable, fewer results.</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header" id="headingList">
+                                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseList" aria-expanded="false">
+                                                Results
+                                            </button>
+                                        </h2>
+                                        <div id="collapseList" class="accordion-collapse collapse" data-bs-parent="#liveAcc">
+                                            <div class="accordion-body p-2">
+                                                <div id="liveList" style="max-height: 300px; overflow:auto;"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header" id="headingHelp">
+                                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseHelp" aria-expanded="false">
+                                                How to use
+                                            </button>
+                                        </h2>
+                                        <div id="collapseHelp" class="accordion-collapse collapse" data-bs-parent="#liveAcc">
+                                            <div class="accordion-body mini soft-muted">
+                                                Click a report in the list to zoom to it on the map. Use filters to reduce noise.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- Keep liveList visible by default if you prefer:
+                                     Remove accordion and place <div id="liveList"> directly. --}}
                             </div>
-                        @endauth
+                            @endauth
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="col-lg-8">
-                <div id="map" class="rounded shadow-sm" style="height: 70vh;"></div>
+            {{-- Map --}}
+            <div class="col-lg-8 col-xl-9">
+                <div class="card shadow-sm">
+                    <div class="card-body p-2">
+                        <div id="map" class="rounded map-shell"></div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -175,6 +286,10 @@
             const searchAddressBtn = document.getElementById('searchAddressBtn');
             const pickDestBtn = document.getElementById('pickDestBtn');
 
+            // IMPORTANT: destLat/destLng exist (we keep hidden ones too)
+            const destLatEl = document.getElementById('destLat');
+            const destLngEl = document.getElementById('destLng');
+
             let destMarker = null;
             let pickMode = false;
 
@@ -190,8 +305,8 @@
             }
 
             function setDestination(lat, lng, labelText = null) {
-                document.getElementById('destLat').value = lat.toFixed(6);
-                document.getElementById('destLng').value = lng.toFixed(6);
+                if (destLatEl) destLatEl.value = lat.toFixed(6);
+                if (destLngEl) destLngEl.value = lng.toFixed(6);
 
                 if (destMarker) map.removeLayer(destMarker);
                 destMarker = L.marker([lat, lng]).addTo(map);
@@ -230,14 +345,16 @@
 
                     try {
                         const data = await geocodeAddress(address);
-                        setDestination(Number(data.lat), Number(data.lng), (data.display_name ?? address));
-                        map.setView([Number(data.lat), Number(data.lng)], 15);
+                        const lat = Number(data.lat);
+                        const lng = Number(data.lng);
+                        setDestination(lat, lng, (data.display_name ?? address));
+                        map.setView([lat, lng], 15);
                     } catch (e) {
                         console.error(e);
                         alert(e.message);
                     } finally {
                         searchAddressBtn.disabled = false;
-                        searchAddressBtn.textContent = 'Search Address';
+                        searchAddressBtn.textContent = 'Search';
                     }
                 });
             }
@@ -304,9 +421,9 @@
             // Guests + users: open navigation in Google Maps
             // -------------------------------------------------------------
             document.getElementById('navBtn').addEventListener('click', () => {
-                const lat = document.getElementById('destLat').value.trim();
-                const lng = document.getElementById('destLng').value.trim();
-                if (!lat || !lng) return alert('Enter destination (address or lat/lng)');
+                const lat = (destLatEl?.value ?? '').trim();
+                const lng = (destLngEl?.value ?? '').trim();
+                if (!lat || !lng) return alert('Set a destination first (address / map / lat-lng).');
 
                 const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
                 window.open(url, '_blank');
@@ -334,9 +451,9 @@
                 bestBtn.addEventListener('click', async () => {
                     hideRouteInfo();
 
-                    const destLatStr = document.getElementById('destLat').value.trim();
-                    const destLngStr = document.getElementById('destLng').value.trim();
-                    if (!destLatStr || !destLngStr) return alert('Enter destination (address or lat/lng)');
+                    const destLatStr = (destLatEl?.value ?? '').trim();
+                    const destLngStr = (destLngEl?.value ?? '').trim();
+                    if (!destLatStr || !destLngStr) return alert('Set a destination first.');
 
                     const destLat = Number(destLatStr);
                     const destLng = Number(destLngStr);
@@ -387,12 +504,12 @@
                             alert('Best route failed (see console).');
                         } finally {
                             bestBtn.disabled = false;
-                            bestBtn.textContent = 'Best Route (Avoid Reports)';
+                            bestBtn.textContent = 'Calculate Best Route';
                         }
                     }, (err) => {
                         console.error(err);
                         bestBtn.disabled = false;
-                        bestBtn.textContent = 'Best Route (Avoid Reports)';
+                        bestBtn.textContent = 'Calculate Best Route';
                         alert('Please allow location permission.');
                     }, {
                         enableHighAccuracy: true,
@@ -503,7 +620,7 @@
             }, 30000);
 
             // -------------------------------------------------------------
-            // Live markers + "near me" panel
+            // Live markers + panel
             // -------------------------------------------------------------
             let liveMarkers = new Map(); // reportId -> marker
             let myPos = null;            // {lat,lng}
@@ -601,7 +718,7 @@
                 }
 
                 if (filtered.length === 0) {
-                    liveListEl.innerHTML = `<div class="text-muted small p-2">No reports found (try increasing radius, changing filters, or clearing search).</div>`;
+                    liveListEl.innerHTML = `<div class="text-muted small p-2">No reports found (try adjusting filters).</div>`;
                     return;
                 }
 
@@ -678,7 +795,6 @@
             async function refreshLive() {
                 const reports = await fetchLiveReports();
 
-                // Filter for markers to match user filters
                 const radiusKm = Number(radiusKmEl?.value ?? 3);
                 const q = (liveSearchEl?.value ?? '').trim().toLowerCase();
 
@@ -774,7 +890,6 @@
                 });
             }
 
-            // Initial load + auto refresh every 30s
             refreshLive().catch(console.error);
             setInterval(() => refreshLive().catch(console.error), 30000);
 
