@@ -14,24 +14,33 @@ class ReportController extends Controller
 {
     // AUTH ONLY: map markers data
     public function live()
-    {
-        $reports = Report::with('category')
-            ->where('status', 'active')
-            ->latest()
-            ->take(200)
-            ->get()
-            ->map(fn ($r) => [
+{
+    $reports = \App\Models\Report::query()
+        ->with(['category'])
+        ->withCount('confirmations')
+        ->where('status', 'active')
+        ->latest()
+        ->get()
+        ->map(function ($r) {
+            return [
+                'id' => $r->id,
                 'title' => $r->title,
                 'slug' => $r->slug,
                 'lat' => (float) $r->lat,
                 'lng' => (float) $r->lng,
                 'severity' => $r->severity,
                 'status' => $r->status,
-                'category' => $r->category->name,
-            ]);
+                'category' => $r->category?->name ?? 'Unknown',
+                'confirmations' => (int) ($r->confirmations_count ?? 0),
+                'created_at' => $r->created_at?->toIso8601String(),
+                'locality' => $r->api_locality,
+                'api_road_name' => $r->api_road_name,
+            ];
+        });
 
-        return response()->json($reports);
-    }
+    return response()->json($reports);
+}
+
 
 public function index(Request $request)
 {
