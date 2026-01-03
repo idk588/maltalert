@@ -109,6 +109,20 @@
                                 </div>
                             </div>
 
+                            <div class="mt-2">
+                                <label class="form-label mb-1">Trusted Reports</label>
+
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="trustedOnly">
+                                    <label class="form-check-label" for="trustedOnly">
+                                        Show only reports confirmed by at least <span id="minConfLabel">1</span> users
+                                    </label>
+                                </div>
+
+                                <input id="minConf" type="range" min="1" max="10" value="1" class="form-range mt-1">
+                                <small class="text-muted">Higher = more reliable, but fewer reports shown.</small>
+                            </div>
+
                             <div id="liveList" class="mt-2" style="max-height: 280px; overflow:auto;"></div>
                         @else
                             <hr>
@@ -356,6 +370,10 @@
             const sevMediumEl = document.getElementById('sevMedium');
             const sevLowEl = document.getElementById('sevLow');
 
+            const trustedOnlyEl = document.getElementById('trustedOnly');
+            const minConfEl = document.getElementById('minConf');
+            const minConfLabelEl = document.getElementById('minConfLabel');
+
             function haversineKm(lat1, lon1, lat2, lon2) {
                 const R = 6371;
                 const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -387,6 +405,14 @@
                 return allowLow;
             }
 
+            function trustAllowed(confirmations) {
+                const trustedOnly = trustedOnlyEl?.checked ?? false;
+                const minConf = Number(minConfEl?.value ?? 1);
+
+                if (!trustedOnly) return true;
+                return Number(confirmations ?? 0) >= minConf;
+            }
+
             async function fetchLiveReports() {
                 const res = await fetch('{{ route("reports.live") }}', { headers: { 'Accept': 'application/json' }});
                 if (!res.ok) throw new Error('Live endpoint failed');
@@ -415,7 +441,9 @@
                     });
                 }
 
-                filtered = filtered.filter(r => severityAllowed(r.severity));
+                filtered = filtered
+                    .filter(r => severityAllowed(r.severity))
+                    .filter(r => trustAllowed(r.confirmations));
 
                 if (nearbyBadgeEl) {
                     if (myPos) {
@@ -426,7 +454,7 @@
                 }
 
                 if (filtered.length === 0) {
-                    liveListEl.innerHTML = `<div class="text-muted small p-2">No reports found (try increasing radius, changing severity filters or clearing search).</div>`;
+                    liveListEl.innerHTML = `<div class="text-muted small p-2">No reports found (try increasing radius, changing filters, or clearing search).</div>`;
                     return;
                 }
 
@@ -502,7 +530,35 @@
 
             async function refreshLive() {
                 const reports = await fetchLiveReports();
-                upsertMarkers(reports);
+
+                // Build filtered set for markers (matches user filters)
+                const radiusKm = Number(radiusKmEl?.value ?? 3);
+                const q = (liveSearchEl?.value ?? '').trim().toLowerCase();
+
+                let visible = reports;
+
+                if (myPos) {
+                    visible = visible
+                        .map(r => ({ ...r, _dist: haversineKm(myPos.lat, myPos.lng, r.lat, r.lng) }))
+                        .filter(r => r._dist <= radiusKm)
+                        .sort((a,b) => a._dist - b._dist);
+                }
+
+                if (q.length) {
+                    visible = visible.filter(r => {
+                        const hay = `${r.title} ${r.category} ${r.locality ?? ''} ${r.api_road_name ?? ''}`.toLowerCase();
+                        return hay.includes(q);
+                    });
+                }
+
+                visible = visible
+                    .filter(r => severityAllowed(r.severity))
+                    .filter(r => trustAllowed(r.confirmations));
+
+                // Markers match filtered results
+                upsertMarkers(visible);
+
+                // List/badge are based on same filtering logic inside renderLiveList
                 renderLiveList(reports);
 
                 if (heatVisible) {
@@ -528,6 +584,18 @@
                 if (!el) return;
                 el.addEventListener('change', () => refreshLive().catch(console.error));
             });
+
+            if (minConfEl && minConfLabelEl) {
+                minConfLabelEl.textContent = minConfEl.value;
+                minConfEl.addEventListener('input', () => {
+                    minConfLabelEl.textContent = minConfEl.value;
+                    refreshLive().catch(console.error);
+                });
+            }
+
+            if (trustedOnlyEl) {
+                trustedOnlyEl.addEventListener('change', () => refreshLive().catch(console.error));
+            }
 
             if (refreshLiveBtn) {
                 refreshLiveBtn.addEventListener('click', () => {
