@@ -28,6 +28,22 @@
                             Guests can navigate. Live traffic + best route + risk overlay are for logged-in users.
                         </p>
 
+                        {{-- Address Search --}}
+                        <div class="mb-2">
+                            <label class="form-label">Destination Address</label>
+                            <input id="destAddress" class="form-control" placeholder="e.g. Valletta, Malta">
+                        </div>
+
+                        <button id="searchAddressBtn" class="btn btn-outline-primary w-100 mb-2">
+                            Search Address
+                        </button>
+
+                        {{-- NEW: Pick destination from map --}}
+                        <button id="pickDestBtn" class="btn btn-outline-success w-100 mb-2">
+                            Pick Destination on Map
+                        </button>
+
+                        {{-- Keep Lat/Lng as fallback + internal coords source --}}
                         <div class="mb-2">
                             <label class="form-label">Destination Latitude</label>
                             <input id="destLat" class="form-control" placeholder="35.8756">
@@ -152,11 +168,145 @@
 
             let routeLine = null;
 
+            // -------------------------------------------------------------
+            // Destination Address -> Geocode -> Fill Lat/Lng + marker
+            // -------------------------------------------------------------
+            const destAddressEl = document.getElementById('destAddress');
+            const searchAddressBtn = document.getElementById('searchAddressBtn');
+            const pickDestBtn = document.getElementById('pickDestBtn');
+
+            let destMarker = null;
+            let pickMode = false;
+
+            async function geocodeAddress(address) {
+                const url = new URL('{{ route("geocode") }}', window.location.origin);
+                url.searchParams.set('q', address);
+
+                const res = await fetch(url.toString(), { headers: { 'Accept': 'application/json' } });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) throw new Error(data.message ?? 'Address not found');
+                return data; // {display_name, lat, lng}
+            }
+
+            function setDestination(lat, lng, labelText = null) {
+                document.getElementById('destLat').value = lat.toFixed(6);
+                document.getElementById('destLng').value = lng.toFixed(6);
+
+                if (destMarker) map.removeLayer(destMarker);
+                destMarker = L.marker([lat, lng]).addTo(map);
+
+                const popupText = labelText
+                    ? `<strong>Destination</strong><br>${labelText}<br><small>${lat.toFixed(6)}, ${lng.toFixed(6)}</small>`
+                    : `<strong>Destination</strong><br><small>${lat.toFixed(6)}, ${lng.toFixed(6)}</small>`;
+
+                destMarker.bindPopup(popupText).openPopup();
+            }
+
+            async function reverseGeocode(lat, lng) {
+                const url = new URL('https://nominatim.openstreetmap.org/reverse');
+                url.searchParams.set('format', 'json');
+                url.searchParams.set('lat', lat);
+                url.searchParams.set('lon', lng);
+                url.searchParams.set('zoom', '18');
+                url.searchParams.set('addressdetails', '1');
+
+                const res = await fetch(url.toString(), {
+                    headers: { 'Accept': 'application/json', 'User-Agent': 'MaltAlert/1.0 (student project)' }
+                });
+                if (!res.ok) return null;
+
+                const data = await res.json().catch(() => null);
+                return data?.display_name ?? null;
+            }
+
+            if (searchAddressBtn) {
+                searchAddressBtn.addEventListener('click', async () => {
+                    const address = (destAddressEl?.value ?? '').trim();
+                    if (!address) return alert('Type an address first.');
+
+                    searchAddressBtn.disabled = true;
+                    searchAddressBtn.textContent = 'Searching...';
+
+                    try {
+                        const data = await geocodeAddress(address);
+                        setDestination(Number(data.lat), Number(data.lng), (data.display_name ?? address));
+                        map.setView([Number(data.lat), Number(data.lng)], 15);
+                    } catch (e) {
+                        console.error(e);
+                        alert(e.message);
+                    } finally {
+                        searchAddressBtn.disabled = false;
+                        searchAddressBtn.textContent = 'Search Address';
+                    }
+                });
+            }
+
+            // Optional: Press Enter in address input triggers search
+            if (destAddressEl) {
+                destAddressEl.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        searchAddressBtn?.click();
+                    }
+                });
+            }
+
+            // Toggle Pick Destination mode
+            if (pickDestBtn) {
+                pickDestBtn.addEventListener('click', () => {
+                    pickMode = !pickMode;
+
+                    if (pickMode) {
+                        pickDestBtn.textContent = 'Click on the map to set destination (Cancel)';
+                        pickDestBtn.classList.remove('btn-outline-success');
+                        pickDestBtn.classList.add('btn-success');
+                    } else {
+                        pickDestBtn.textContent = 'Pick Destination on Map';
+                        pickDestBtn.classList.remove('btn-success');
+                        pickDestBtn.classList.add('btn-outline-success');
+                    }
+                });
+            }
+
+            // Map click handler for picking destination
+            map.on('click', async (e) => {
+                if (!pickMode) return;
+
+                const lat = e.latlng.lat;
+                const lng = e.latlng.lng;
+
+                setDestination(lat, lng);
+
+                // Optional: fill address with reverse geocode
+                try {
+                    if (destAddressEl) {
+                        const place = await reverseGeocode(lat, lng);
+                        if (place) {
+                            destAddressEl.value = place;
+                            setDestination(lat, lng, place);
+                        }
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+
+                // turn off after selection
+                pickMode = false;
+                if (pickDestBtn) {
+                    pickDestBtn.textContent = 'Pick Destination on Map';
+                    pickDestBtn.classList.remove('btn-success');
+                    pickDestBtn.classList.add('btn-outline-success');
+                }
+            });
+
+            // -------------------------------------------------------------
             // Guests + users: open navigation in Google Maps
+            // -------------------------------------------------------------
             document.getElementById('navBtn').addEventListener('click', () => {
                 const lat = document.getElementById('destLat').value.trim();
                 const lng = document.getElementById('destLng').value.trim();
-                if (!lat || !lng) return alert('Enter destination lat & lng');
+                if (!lat || !lng) return alert('Enter destination (address or lat/lng)');
 
                 const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
                 window.open(url, '_blank');
@@ -186,7 +336,7 @@
 
                     const destLatStr = document.getElementById('destLat').value.trim();
                     const destLngStr = document.getElementById('destLng').value.trim();
-                    if (!destLatStr || !destLngStr) return alert('Enter destination lat & lng');
+                    if (!destLatStr || !destLngStr) return alert('Enter destination (address or lat/lng)');
 
                     const destLat = Number(destLatStr);
                     const destLng = Number(destLngStr);
@@ -446,11 +596,8 @@
                     .filter(r => trustAllowed(r.confirmations));
 
                 if (nearbyBadgeEl) {
-                    if (myPos) {
-                        nearbyBadgeEl.textContent = `Nearby: ${filtered.length}`;
-                    } else {
-                        nearbyBadgeEl.textContent = `All: ${filtered.length}`;
-                    }
+                    if (myPos) nearbyBadgeEl.textContent = `Nearby: ${filtered.length}`;
+                    else nearbyBadgeEl.textContent = `All: ${filtered.length}`;
                 }
 
                 if (filtered.length === 0) {
@@ -531,7 +678,7 @@
             async function refreshLive() {
                 const reports = await fetchLiveReports();
 
-                // Build filtered set for markers (matches user filters)
+                // Filter for markers to match user filters
                 const radiusKm = Number(radiusKmEl?.value ?? 3);
                 const q = (liveSearchEl?.value ?? '').trim().toLowerCase();
 
@@ -555,10 +702,7 @@
                     .filter(r => severityAllowed(r.severity))
                     .filter(r => trustAllowed(r.confirmations));
 
-                // Markers match filtered results
                 upsertMarkers(visible);
-
-                // List/badge are based on same filtering logic inside renderLiveList
                 renderLiveList(reports);
 
                 if (heatVisible) {
@@ -575,9 +719,7 @@
             }
 
             if (liveSearchEl) {
-                liveSearchEl.addEventListener('input', () => {
-                    refreshLive().catch(console.error);
-                });
+                liveSearchEl.addEventListener('input', () => refreshLive().catch(console.error));
             }
 
             [sevHighEl, sevMediumEl, sevLowEl].forEach(el => {

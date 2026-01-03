@@ -16,12 +16,34 @@ class ReportController extends Controller
     public function live()
 {
     $reports = \App\Models\Report::query()
-        ->with(['category'])
+        ->with(['category', 'user:id,name,reputation_points'])
         ->withCount('confirmations')
         ->where('status', 'active')
         ->latest()
         ->get()
         ->map(function ($r) {
+            // severity base
+            $sevBase = match ($r->severity) {
+                'high' => 50,
+                'medium' => 35,
+                default => 20,
+            };
+
+            $conf = (int) ($r->confirmations_count ?? 0);
+            $rep  = (int) ($r->user?->reputation_points ?? 0);
+
+            // freshness bonus: newer reports feel more relevant
+            $hours = max(1, now()->diffInHours($r->created_at));
+            $freshBonus = max(0, 30 - ($hours * 2)); // cools down over time
+
+            // reputation bonus capped
+            $repBonus = min(20, (int) floor($rep / 5)); // +1 per 5 rep, max +20
+
+            // confirmations bonus capped
+            $confBonus = min(30, $conf * 5); // +5 per confirmation, max +30
+
+            $credibility = min(100, $sevBase + $freshBonus + $repBonus + $confBonus);
+
             return [
                 'id' => $r->id,
                 'title' => $r->title,
@@ -31,15 +53,21 @@ class ReportController extends Controller
                 'severity' => $r->severity,
                 'status' => $r->status,
                 'category' => $r->category?->name ?? 'Unknown',
-                'confirmations' => (int) ($r->confirmations_count ?? 0),
+                'confirmations' => $conf,
                 'created_at' => $r->created_at?->toIso8601String(),
                 'locality' => $r->api_locality,
                 'api_road_name' => $r->api_road_name,
+
+                // NEW:
+                'reporter' => $r->user?->name ?? 'Unknown',
+                'reporter_rep' => $rep,
+                'credibility' => $credibility,
             ];
         });
 
     return response()->json($reports);
 }
+
 
 
 public function index(Request $request)

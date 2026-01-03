@@ -7,6 +7,8 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ConfirmationController;
 use App\Http\Controllers\RouteController;
 use App\Http\Controllers\Admin\ReportModerationController;
+use App\Http\Controllers\GeocodeController;
+
 
 
 
@@ -22,6 +24,9 @@ Route::middleware(['auth','admin'])->prefix('admin')->name('admin.')->group(func
     Route::post('/reports/{report}/approve', [ReportModerationController::class, 'approve'])->name('reports.approve');
     Route::post('/reports/{report}/resolve', [ReportModerationController::class, 'resolve'])->name('reports.resolve');
 });
+Route::get('/geocode', [GeocodeController::class, 'search'])
+    ->middleware('throttle:30,1')
+    ->name('geocode');
 
 
 Route::middleware('auth')->group(function () {
