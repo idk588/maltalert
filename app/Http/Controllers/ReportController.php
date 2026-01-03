@@ -132,4 +132,30 @@ public function index(Request $request)
 
         return redirect()->route('reports.index')->with('success', 'Report deleted.');
     }
+
+    public function heat()
+    {
+        $points = Report::query()
+            ->withCount('confirmations')
+            ->where('status', 'active')
+            ->get(['id','lat','lng','severity'])
+            ->map(function ($r) {
+                $base = match ($r->severity) {
+                    'high' => 1.0,
+                    'medium' => 0.7,
+                    default => 0.4,
+                    
+                };
+
+                // Adds a little weight from confirmations (cap so it doesn’t go crazy)
+                $bonus = min(0.6, ($r->confirmations_count ?? 0) * 0.1);
+
+                // Leaflet.heat expects [lat, lng, intensity]
+                return [(float)$r->lat, (float)$r->lng, $base + $bonus];
+            })
+            ->values();
+
+        return response()->json($points);
+    }
+
 }

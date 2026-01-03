@@ -54,6 +54,25 @@
                                 Login to view live traffic markers and get the best route.
                             </div>
                         @endauth
+
+                        @auth
+                            <button id="toggleHeatBtn" class="btn btn-outline-danger w-100 mt-2">
+                                Toggle Risk Overlay
+                            </button>
+                        @endauth
+
+                        @auth
+                            <button id="refreshHeatBtn" class="btn btn-outline-secondary w-100 mt-2">
+                                Refresh Risk Data
+                            </button>
+
+                            <div class="alert alert-secondary mt-3 mb-0" id="heatLegend">
+                                <strong>Risk Overlay</strong><br>
+                                Hotter areas = more active reports and confirmations.<br>
+                                Tip: confirm real reports to increase accuracy.
+                            </div>
+                        @endauth
+
                     </div>
                 </div>
             </div>
@@ -75,6 +94,10 @@
             }).addTo(map);
 
             let routeLine = null;
+            let heatLayer = null;
+            let heatVisible = false;
+            let heatLoaded = false;
+
 
             // Guests + users: open navigation in Google Maps
             document.getElementById('navBtn').addEventListener('click', () => {
@@ -198,7 +221,109 @@
                     });
                 });
             }
+
+            setInterval(async () => {
+                try {
+                    if (heatVisible) {
+                        await refreshHeat();
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }, 30000);
+
             @endauth
+
+            // Heatmap toggle (auth only)
+            const heatBtn = document.getElementById('toggleHeatBtn');
+
+            async function fetchHeatPoints() {
+                const res = await fetch('{{ route("reports.heat") }}', { headers: { 'Accept': 'application/json' }});
+                if (!res.ok) throw new Error('Heat endpoint failed');
+                return await res.json();
+            }
+
+            async function loadHeat() {
+                const points = await fetchHeatPoints();
+
+                heatLayer = L.heatLayer(points, {
+                    radius: 28,
+                    blur: 20,
+                    maxZoom: 17,
+                });
+
+                heatLoaded = true;
+            }
+
+            const refreshHeatBtn = document.getElementById('refreshHeatBtn');
+
+            if (refreshHeatBtn) {
+                refreshHeatBtn.addEventListener('click', async () => {
+                    try {
+                        await refreshHeat();
+                        if (!heatVisible) {
+                            showHeat();
+                            heatBtn.textContent = 'Hide Risk Overlay';
+                            heatBtn.classList.remove('btn-outline-danger');
+                            heatBtn.classList.add('btn-danger');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        alert('Failed to refresh risk overlay.');
+                    }
+                });
+            }
+
+
+            async function refreshHeat() {
+                const points = await fetchHeatPoints();
+
+                if (!heatLayer) {
+                    heatLayer = L.heatLayer(points, { radius: 28, blur: 20, maxZoom: 17 });
+                    heatLoaded = true;
+                } else {
+                    heatLayer.setLatLngs(points);
+                }
+            }
+
+
+
+            function showHeat() {
+                if (!heatLayer) return;
+                heatLayer.addTo(map);
+                heatVisible = true;
+            }
+
+            function hideHeat() {
+                if (!heatLayer) return;
+                map.removeLayer(heatLayer);
+                heatVisible = false;
+            }
+
+            if (heatBtn) {
+                heatBtn.addEventListener('click', async () => {
+                    try {
+                        if (!heatLoaded) await loadHeat();
+
+                        if (heatVisible) {
+                            hideHeat();
+                            heatBtn.textContent = 'Toggle Risk Overlay';
+                            heatBtn.classList.remove('btn-danger');
+                            heatBtn.classList.add('btn-outline-danger');
+                        } else {
+                            showHeat();
+                            heatBtn.textContent = 'Hide Risk Overlay';
+                            heatBtn.classList.remove('btn-outline-danger');
+                            heatBtn.classList.add('btn-danger');
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        alert('Risk overlay failed to load (see console).');
+                    }
+                });
+            }
+
+
         });
     </script>
 </x-app-layout>

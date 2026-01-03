@@ -9,6 +9,8 @@ use App\Http\Controllers\RouteController;
 use App\Http\Controllers\Admin\ReportModerationController;
 
 
+
+
 Route::get('/', [MapController::class, 'index'])->name('map');
 
 Route::get('/dashboard', function () {
@@ -23,6 +25,7 @@ Route::middleware(['auth','admin'])->prefix('admin')->name('admin.')->group(func
 
 
 Route::middleware('auth')->group(function () {
+    Route::get('/reports/heat', [ReportController::class, 'heat'])->name('reports.heat');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -32,6 +35,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/reports/{report}/confirm', [ConfirmationController::class, 'store'])->name('reports.confirm');
     Route::delete('/reports/{report}/confirm', [ConfirmationController::class, 'destroy'])->name('reports.unconfirm');
     Route::get('/routes/best', [RouteController::class, 'best'])->name('routes.best');
+
+
 });
 
 require __DIR__.'/auth.php';

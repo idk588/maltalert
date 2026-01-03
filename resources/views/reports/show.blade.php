@@ -1,11 +1,19 @@
 <x-app-layout>
     <div class="container py-4" style="max-width: 900px;">
+        {{-- Flash messages --}}
         @if(session('success'))
             <div class="alert alert-success">{{ session('success') }}</div>
         @endif
 
         @if($errors->any())
             <div class="alert alert-danger">Something went wrong. Please try again.</div>
+        @endif
+
+        {{-- Pending banner --}}
+        @if($report->status === 'pending')
+            <div class="alert alert-warning">
+                This report is <strong>pending approval</strong>. It will not appear on the live map until an admin approves it.
+            </div>
         @endif
 
         <div class="d-flex justify-content-between align-items-start mb-3">
@@ -15,10 +23,31 @@
                     Category: {{ $report->category->name }}
                     • Road: {{ $report->road?->name ?? '-' }}
                     • Status:
-                    <span class="badge {{ $report->status==='active' ? 'bg-success' : 'bg-secondary' }}">
+                    <span class="badge {{ $report->status==='active' ? 'bg-success' : ($report->status==='pending' ? 'bg-warning text-dark' : 'bg-secondary') }}">
                         {{ $report->status }}
                     </span>
                 </div>
+
+                {{-- Admin moderation buttons --}}
+                @auth
+                    @if(auth()->user()->is_admin)
+                        <div class="mt-2 d-flex gap-2">
+                            @if($report->status === 'pending')
+                                <form method="POST" action="{{ route('admin.reports.approve', $report) }}">
+                                    @csrf
+                                    <button class="btn btn-success btn-sm">Approve</button>
+                                </form>
+                            @endif
+
+                            @if($report->status !== 'resolved')
+                                <form method="POST" action="{{ route('admin.reports.resolve', $report) }}">
+                                    @csrf
+                                    <button class="btn btn-outline-secondary btn-sm">Mark Resolved</button>
+                                </form>
+                            @endif
+                        </div>
+                    @endif
+                @endauth
             </div>
 
             <div class="text-end">
@@ -61,27 +90,38 @@
                                 $confirmed = $report->confirmations()->where('user_id', auth()->id())->exists();
                             @endphp
 
-                            <div class="d-flex align-items-center gap-2 mt-3">
-                                <span class="badge bg-dark">Confirmed: {{ $confirmCount }}</span>
+                            {{-- Confirmations only if report is ACTIVE --}}
+                            @if($report->status === 'active')
+                                <div class="d-flex align-items-center gap-2 mt-3">
+                                    <span class="badge bg-dark">Confirmed: {{ $confirmCount }}</span>
 
-                                @if(!$confirmed)
-                                    <form method="POST" action="{{ route('reports.confirm', $report) }}">
-                                        @csrf
-                                        <button class="btn btn-success btn-sm">Confirm</button>
-                                    </form>
-                                @else
-                                    <form method="POST" action="{{ route('reports.unconfirm', $report) }}">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button class="btn btn-outline-danger btn-sm">Unconfirm</button>
-                                    </form>
-                                @endif
-                            </div>
+                                    @if(!$confirmed)
+                                        <form method="POST" action="{{ route('reports.confirm', $report) }}">
+                                            @csrf
+                                            <button class="btn btn-success btn-sm">Confirm</button>
+                                        </form>
+                                    @else
+                                        <form method="POST" action="{{ route('reports.unconfirm', $report) }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button class="btn btn-outline-danger btn-sm">Unconfirm</button>
+                                        </form>
+                                    @endif
+                                </div>
+                            @else
+                                <div class="text-muted small mt-2">
+                                    Confirmations are available only after approval.
+                                </div>
+                                <div class="mt-2">
+                                    <span class="badge bg-dark">Confirmed: {{ $confirmCount }}</span>
+                                </div>
+                            @endif
 
                             <div class="text-muted small mt-3">
                                 Created {{ $report->created_at->diffForHumans() }}
                             </div>
 
+                            {{-- Delete only owner --}}
                             @if($report->user_id === auth()->id())
                                 <form method="POST" action="{{ route('reports.destroy', $report) }}" class="mt-3">
                                     @csrf
@@ -103,6 +143,7 @@
         </div>
     </div>
 
+    {{-- Leaflet Map --}}
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const lat = {{ (float)$report->lat }};
